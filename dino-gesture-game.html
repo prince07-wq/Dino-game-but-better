@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dino Runner — Hand Gesture Edition</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --ground: #1a1a2e;
+    --accent: #00ff9f;
+    --accent2: #ff3cac;
+    --dino: #00ff9f;
+    --text: #e0e0e0;
+    --muted: #555577;
+    --scanline: rgba(0,255,159,0.03);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Press Start 2P', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      var(--scanline) 2px,
+      var(--scanline) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  #wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    max-width: 900px;
+    padding: 16px;
+  }
+
+  #title {
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-shadow: 0 0 20px var(--accent);
+    animation: flicker 4s infinite;
+  }
+
+  @keyframes flicker {
+    0%,95%,100% { opacity: 1; }
+    96% { opacity: 0.4; }
+    97% { opacity: 1; }
+    98% { opacity: 0.6; }
+  }
+
+  #game-area {
+    position: relative;
+    width: 100%;
+  }
+
+  #gameCanvas {
+    width: 100%;
+    height: 180px;
+    display: block;
+    border: 1px solid #1a2040;
+    border-bottom: 2px solid var(--accent);
+    box-shadow: 0 0 40px rgba(0,255,159,0.15), inset 0 0 60px rgba(0,0,20,0.5);
+  }
+
+  #hud {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 4px 0;
+    font-size: 8px;
+    color: var(--muted);
+  }
+
+  #score-display { color: var(--accent); font-size: 10px; }
+  #hi-display { color: var(--muted); font-size: 8px; }
+
+  #bottom-row {
+    display: flex;
+    gap: 16px;
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  #cam-panel {
+    position: relative;
+    width: 200px;
+    flex-shrink: 0;
+  }
+
+  #camCanvas {
+    width: 200px;
+    height: 150px;
+    border: 1px solid #1a2040;
+    border-top: 2px solid var(--accent2);
+    box-shadow: 0 0 20px rgba(255,60,172,0.1);
+    display: block;
+    transform: scaleX(-1);
+    background: #050508;
+  }
+
+  #cam-label {
+    font-size: 6px;
+    color: var(--accent2);
+    letter-spacing: 2px;
+    margin-bottom: 4px;
+    text-shadow: 0 0 10px var(--accent2);
+  }
+
+  #gesture-status {
+    font-size: 6px;
+    color: var(--muted);
+    margin-top: 4px;
+    text-align: center;
+    min-height: 14px;
+  }
+
+  #gesture-status.jump { color: var(--accent); text-shadow: 0 0 8px var(--accent); }
+  #gesture-status.duck { color: var(--accent2); text-shadow: 0 0 8px var(--accent2); }
+
+  #instructions {
+    flex: 1;
+    font-size: 7px;
+    color: var(--muted);
+    line-height: 2.2;
+  }
+
+  .inst-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .inst-key {
+    background: #1a1a2e;
+    border: 1px solid #333;
+    border-bottom: 2px solid #555;
+    padding: 3px 6px;
+    font-size: 6px;
+    color: var(--text);
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  #cam-init-btn {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 6px;
+    background: transparent;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: all 0.2s;
+  }
+
+  #cam-init-btn:hover {
+    background: rgba(255,60,172,0.1);
+    box-shadow: 0 0 10px rgba(255,60,172,0.3);
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(10,10,15,0.85);
+  }
+
+  #overlay-title {
+    font-size: 14px;
+    color: var(--accent);
+    text-shadow: 0 0 30px var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  #overlay-sub { font-size: 7px; color: var(--muted); letter-spacing: 2px; }
+  #overlay-score { font-size: 9px; color: var(--text); }
+
+  #hand-indicator {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--accent2);
+    box-shadow: 0 0 12px var(--accent2);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    transition: left 0.05s, top 0.05s;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="wrapper">
+  <div id="title">// DINO RUNNER — ADVANCE EDITION //</div>
+
+  <div id="hud">
+    <span id="score-display">SCORE: 0</span>
+    <span id="hi-display">HI: 0</span>
+  </div>
+
+  <div id="game-area">
+    <canvas id="gameCanvas" width="900" height="180"></canvas>
+    <div id="overlay">
+      <div id="overlay-title">PRESS SPACE</div>
+      <div id="overlay-sub">or raise hand to start</div>
+    </div>
+  </div>
+
+  <div id="bottom-row">
+    <div id="cam-panel">
+      <div id="cam-label">GESTURE CAM</div>
+      <canvas id="camCanvas" width="200" height="150"></canvas>
+      <div id="hand-indicator"></div>
+      <div id="gesture-status">cam offline</div>
+      <button id="cam-init-btn" onclick="initCamera()">ENABLE CAMERA</button>
+    </div>
+
+    <div id="instructions">
+      <div class="inst-row"><span class="inst-key">SPACE / UP</span> jump</div>
+      <div class="inst-row"><span class="inst-key">DOWN</span> duck</div>
+      <div class="inst-row" style="color:#666; font-size:6px; margin-top:8px;">— GESTURE CONTROLS —</div>
+      <div class="inst-row"><span class="inst-key">hand HIGH</span> jump</div>
+      <div class="inst-row"><span class="inst-key">hand LOW</span> duck</div>
+      <div class="inst-row"><span class="inst-key">hand MID</span> run</div>
+      <div style="margin-top:12px; color:#333; font-size:6px; line-height:2;">
+        uses mediapipe<br>hand tracking<br>via webcam
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1640029074/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1620248257/drawing_utils.js" crossorigin="anonymous"></script>
+
+<script>
+// ─── GAME ENGINE ────────────────────────────────────────────────────────────
+
+const gc = document.getElementById('gameCanvas');
+const ctx = gc.getContext('2d');
+const W = gc.width, H = gc.height;
+
+const GROUND_Y = H - 30;
+const DINO_W = 24, DINO_H = 36;
+const DINO_DUCK_H = 20;
+const DINO_X = 80;
+
+const state = {
+  running: false,
+  dead: false,
+  score: 0,
+  hiScore: 0,
+  speed: 5,
+  frame: 0,
+  jumpVy: 0,
+  dinoY: GROUND_Y - DINO_H,
+  ducking: false,
+  obstacles: [],
+  clouds: [],
+  stars: [],
+  groundX: 0,
+  lastObstacle: 0,
+  nextObstacle: 80,
+};
+
+// stars
+for (let i = 0; i < 40; i++) {
+  state.stars.push({ x: Math.random()*W, y: Math.random()*(GROUND_Y-40), b: Math.random() });
+}
+for (let i = 0; i < 4; i++) {
+  state.clouds.push({ x: 100 + i*220, y: 20 + Math.random()*40, w: 60+Math.random()*40, sp: 0.4+Math.random()*0.3 });
+}
+
+const GRAVITY = 0.6;
+const JUMP_V = -13;
+
+function jump() {
+  if (!state.running) { startGame(); return; }
+  if (state.dead) { startGame(); return; }
+  if (state.dinoY >= GROUND_Y - DINO_H - 2) {
+    state.jumpVy = JUMP_V;
+  }
+}
+
+function startGame() {
+  state.running = true;
+  state.dead = false;
+  state.score = 0;
+  state.speed = 5;
+  state.frame = 0;
+  state.dinoY = GROUND_Y - DINO_H;
+  state.jumpVy = 0;
+  state.ducking = false;
+  state.obstacles = [];
+  state.lastObstacle = 0;
+  state.nextObstacle = 80;
+  document.getElementById('overlay').style.display = 'none';
+}
+
+function spawnObstacle() {
+  const types = ['cactus-s','cactus-m','cactus-l','bird-lo','bird-hi'];
+  const w = state.score > 300 ? types : types.slice(0,3);
+  const type = w[Math.floor(Math.random()*w.length)];
+  let y, h, ow;
+  if (type === 'bird-lo') { y = GROUND_Y - 32; h = 20; ow = 32; }
+  else if (type === 'bird-hi') { y = GROUND_Y - 60; h = 20; ow = 32; }
+  else if (type === 'cactus-s') { y = GROUND_Y - 28; h = 28; ow = 16; }
+  else if (type === 'cactus-m') { y = GROUND_Y - 36; h = 36; ow = 20; }
+  else { y = GROUND_Y - 44; h = 44; ow = 28; }
+  state.obstacles.push({ x: W + 20, y, w: ow, h, type, wing: 0 });
+}
+
+function drawPixelDino(x, y, duck) {
+  const dh = duck ? DINO_DUCK_H : DINO_H;
+  const dy = duck ? GROUND_Y - DINO_DUCK_H : y;
+  ctx.fillStyle = '#00ff9f';
+  ctx.shadowColor = '#00ff9f';
+  ctx.shadowBlur = 8;
+
+  if (duck) {
+    // ducking dino body
+    ctx.fillRect(x+2, dy+4, 20, 12);
+    ctx.fillRect(x, dy+8, 24, 8);
+    ctx.fillRect(x+14, dy, 8, 8); 
+    ctx.fillRect(x+20, dy+2, 4, 3); 
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(x+21, dy+3, 2, 2); 
+    ctx.fillStyle = '#00ff9f';
+    // legs running
+    const lp = Math.floor(state.frame / 5) % 2;
+    if (lp === 0) { ctx.fillRect(x+6, dy+16, 4, 6); ctx.fillRect(x+14, dy+16, 4, 4); }
+    else { ctx.fillRect(x+6, dy+16, 4, 4); ctx.fillRect(x+14, dy+16, 4, 6); }
+  } else {
+    
+    ctx.fillRect(x+4, dy+8, 16, 18);
+    ctx.fillRect(x+2, dy+12, 20, 12);
+    
+    ctx.fillRect(x+8, dy, 14, 12);
+    ctx.fillRect(x+18, dy+2, 6, 8);
+    
+    ctx.fillStyle = '#0a0a0f';
+    ctx.fillRect(x+20, dy+3, 3, 3);
+    ctx.fillStyle = '#00ff9f';
+    
+    ctx.fillRect(x, dy+14, 6, 4);
+    ctx.fillRect(x-2, dy+18, 4, 4);
+    
+    if (state.dinoY < GROUND_Y - DINO_H - 2) {
+      ctx.fillRect(x+6, dy+26, 5, 10); // both legs together
+      ctx.fillRect(x+12, dy+26, 5, 10);
+    } else {
+      const lp = Math.floor(state.frame / 5) % 2;
+      if (lp === 0) { ctx.fillRect(x+6, dy+26, 5, 10); ctx.fillRect(x+12, dy+26, 5, 6); }
+      else { ctx.fillRect(x+6, dy+26, 5, 6); ctx.fillRect(x+12, dy+26, 5, 10); }
+    }
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawCactus(ob) {
+  ctx.fillStyle = '#00ff9f';
+  ctx.shadowColor = '#00ff9f';
+  ctx.shadowBlur = 6;
+  const x = ob.x, y = ob.y, w = ob.w, h = ob.h;
+  
+  ctx.fillRect(x + w/2 - 3, y, 6, h);
+  
+  if (w >= 20) {
+    ctx.fillRect(x, y + h*0.3, w/2 - 3, 5);
+    ctx.fillRect(x, y + h*0.1, 5, h*0.25);
+    ctx.fillRect(x + w/2 + 3, y + h*0.4, w/2 - 3, 5);
+    ctx.fillRect(x + w - 5, y + h*0.2, 5, h*0.25);
+  } else {
+    ctx.fillRect(x, y + h*0.35, w/2 - 2, 4);
+    ctx.fillRect(x, y + h*0.15, 4, h*0.25);
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawBird(ob) {
+  ctx.fillStyle = '#ff3cac';
+  ctx.shadowColor = '#ff3cac';
+  ctx.shadowBlur = 8;
+  const x = ob.x, y = ob.y;
+  const wing = Math.floor(ob.wing / 8) % 2;
+  
+  ctx.fillRect(x+6, y+6, 20, 10);
+  ctx.fillRect(x+22, y+8, 8, 6); // beak
+  
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(x+22, y+7, 3, 3);
+  ctx.fillStyle = '#ff3cac';
+  
+  if (wing === 0) {
+    ctx.fillRect(x, y, 14, 6);
+    ctx.fillRect(x+14, y+14, 12, 5);
+  } else {
+    ctx.fillRect(x, y+10, 14, 6);
+    ctx.fillRect(x+14, y+2, 12, 5);
+  }
+  ob.wing++;
+  ctx.shadowBlur = 0;
+}
+
+function drawCloud(c) {
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  ctx.fillRect(c.x, c.y, c.w, 8);
+  ctx.fillRect(c.x+8, c.y-6, c.w-16, 10);
+  ctx.fillRect(c.x+c.w*0.6, c.y-3, c.w*0.3, 9);
+}
+
+function drawGround() {
+  ctx.strokeStyle = 'rgba(0,255,159,0.3)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y);
+  ctx.lineTo(W, GROUND_Y);
+  ctx.stroke();
+
+  
+  ctx.strokeStyle = 'rgba(0,255,159,0.08)';
+  ctx.setLineDash([4, 8]);
+  ctx.beginPath();
+  ctx.moveTo(0, GROUND_Y + 6);
+  ctx.lineTo(W, GROUND_Y + 6);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function checkCollision() {
+  const dh = state.ducking ? DINO_DUCK_H : DINO_H;
+  const dy = state.ducking ? GROUND_Y - DINO_DUCK_H : state.dinoY;
+  const dw = state.ducking ? DINO_W + 4 : DINO_W;
+  const dr = { x: DINO_X + 4, y: dy + 4, w: dw - 8, h: dh - 8 };
+
+  for (const ob of state.obstacles) {
+    const or2 = { x: ob.x + 3, y: ob.y + 3, w: ob.w - 6, h: ob.h - 6 };
+    if (dr.x < or2.x + or2.w && dr.x + dr.w > or2.x &&
+        dr.y < or2.y + or2.h && dr.y + dr.h > or2.y) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function gameOver() {
+  state.dead = true;
+  state.running = false;
+  if (state.score > state.hiScore) state.hiScore = state.score;
+  document.getElementById('hi-display').textContent = 'HI: ' + state.hiScore;
+  const ov = document.getElementById('overlay');
+  ov.innerHTML = `
+    <div id="overlay-title" style="font-size:12px;color:#ff3cac;text-shadow:0 0 20px #ff3cac">GAME OVER</div>
+    <div id="overlay-score" style="font-size:8px;color:#e0e0e0">SCORE: ${state.score}</div>
+    <div id="overlay-sub" style="font-size:6px;color:#555577">SPACE / RAISE HAND to restart</div>
+  `;
+  ov.style.display = 'flex';
+}
+
+function gameLoop() {
+  ctx.clearRect(0, 0, W, H);
+
+  
+  state.stars.forEach(s => {
+    const b = 0.2 + s.b * 0.5 + Math.sin(state.frame*0.05 + s.b*10)*0.2;
+    ctx.fillStyle = `rgba(255,255,255,${b})`;
+    ctx.fillRect(s.x, s.y, 1, 1);
+  });
+
+  
+  state.clouds.forEach(c => {
+    drawCloud(c);
+    if (state.running) c.x -= c.sp * (state.speed / 5);
+    if (c.x + c.w < 0) c.x = W + 20;
+  });
+
+  drawGround();
+
+  if (state.running) {
+    state.frame++;
+    state.score++;
+    if (state.score % 100 === 0) state.speed = Math.min(14, state.speed + 0.3);
+    document.getElementById('score-display').textContent = 'SCORE: ' + state.score;
+
+    // physics
+    state.jumpVy += GRAVITY;
+    state.dinoY += state.jumpVy;
+    if (state.dinoY >= GROUND_Y - DINO_H) {
+      state.dinoY = GROUND_Y - DINO_H;
+      state.jumpVy = 0;
+    }
+
+    // obstacles
+    state.lastObstacle++;
+    if (state.lastObstacle >= state.nextObstacle) {
+      spawnObstacle();
+      state.lastObstacle = 0;
+      state.nextObstacle = 60 + Math.random() * 80;
+    }
+    state.obstacles = state.obstacles.filter(ob => ob.x + ob.w > -10);
+    state.obstacles.forEach(ob => ob.x -= state.speed);
+
+    if (checkCollision()) { gameOver(); }
+  }
+
+  //obstacles-others
+  state.obstacles.forEach(ob => {
+    if (ob.type.startsWith('bird')) drawBird(ob);
+    else drawCactus(ob);
+  });
+
+  // dino
+  if (!state.dead) {
+    drawPixelDino(DINO_X, state.dinoY, state.ducking);
+  } else {
+    
+    if (Math.floor(state.frame++ / 6) % 2 === 0) drawPixelDino(DINO_X, state.dinoY, state.ducking);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
+  if (e.code === 'ArrowDown') { e.preventDefault(); state.ducking = true; }
+});
+document.addEventListener('keyup', e => {
+  if (e.code === 'ArrowDown') state.ducking = false;
+});
+
+
+
+let camReady = false;
+let lastGesture = 'mid';
+let gestureHoldFrames = 0;
+
+function initCamera() {
+  document.getElementById('cam-init-btn').textContent = 'LOADING...';
+  document.getElementById('gesture-status').textContent = 'initializing...';
+
+  const videoEl = document.createElement('video');
+  videoEl.setAttribute('playsinline', '');
+
+  const camCtx = document.getElementById('camCanvas').getContext('2d');
+  const camCanvas = document.getElementById('camCanvas');
+  const handIndicator = document.getElementById('hand-indicator');
+
+  // check mediapipe
+  if (typeof Hands === 'undefined') {
+    document.getElementById('gesture-status').textContent = 'mediapipe unavailable';
+    document.getElementById('cam-init-btn').textContent = 'RETRY';
+    return;
+  }
+
+  const hands = new Hands({
+    locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${f}`
+  });
+
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 0,
+    minDetectionConfidence: 0.6,
+    minTrackingConfidence: 0.5
+  });
+
+  hands.onResults(results => {
+    // draw camera
+    camCtx.save();
+    camCtx.clearRect(0, 0, 200, 150);
+    camCtx.drawImage(results.image, 0, 0, 200, 150);
+
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      const lm = results.multiHandLandmarks[0];
+
+      // draw skeleton
+      drawConnectors(camCtx, lm, HAND_CONNECTIONS, { color: 'rgba(255,60,172,0.6)', lineWidth: 1 });
+      drawLandmarks(camCtx, lm, { color: '#00ff9f', lineWidth: 0.5, radius: 2 });
+
+      // wrist position (landmark 0)
+      const wrist = lm[0];
+      const palmY = wrist.y; // 0 = top, 1 = bottom of frame
+
+      
+      handIndicator.style.display = 'block';
+      handIndicator.style.left = ((1 - wrist.x) * 200) + 'px';
+      handIndicator.style.top = (wrist.y * 150) + 'px';
+
+      const statusEl = document.getElementById('gesture-status');
+
+      // gesture zones: top third = jump, bottom third = duck, middle = run
+      if (palmY < 0.33) {
+        // HIGH = jump
+        if (lastGesture !== 'jump') {
+          jump();
+          lastGesture = 'jump';
+        }
+        statusEl.textContent = '^ JUMP ^';
+        statusEl.className = 'jump';
+        handIndicator.style.background = '#00ff9f';
+        handIndicator.style.boxShadow = '0 0 12px #00ff9f';
+      } else if (palmY > 0.67) {
+        
+        state.ducking = true;
+        lastGesture = 'duck';
+        statusEl.textContent = 'v DUCK v';
+        statusEl.className = 'duck';
+        handIndicator.style.background = '#ff3cac';
+        handIndicator.style.boxShadow = '0 0 12px #ff3cac';
+
+        
+        if (!state.running && !state.dead) jump();
+        if (state.dead) { startGame(); }
+      } else {
+        
+        if (lastGesture === 'duck') state.ducking = false;
+        if (lastGesture === 'jump') lastGesture = 'mid';
+        if (lastGesture !== 'jump') lastGesture = 'mid';
+        state.ducking = false;
+        statusEl.textContent = '- RUN -';
+        statusEl.className = '';
+        handIndicator.style.background = '#fff';
+        handIndicator.style.boxShadow = '0 0 8px #fff';
+
+  
+        if (!state.running && !state.dead) { /* wait for jump */ }
+      }
+
+    } else {
+      // no hand
+      state.ducking = false;
+      lastGesture = 'mid';
+      document.getElementById('gesture-status').textContent = 'show hand...';
+      document.getElementById('gesture-status').className = '';
+      handIndicator.style.display = 'none';
+    }
+
+    camCtx.restore();
+  });
+
+  navigator.mediaDevices.getUserMedia({ video: { width: 200, height: 150, facingMode: 'user' } })
+    .then(stream => {
+      videoEl.srcObject = stream;
+      videoEl.play();
+      camReady = true;
+      document.getElementById('cam-init-btn').style.display = 'none';
+      document.getElementById('gesture-status').textContent = 'show hand...';
+
+      const camera = new Camera(videoEl, {
+        onFrame: async () => {
+          await hands.send({ image: videoEl });
+        },
+        width: 200,
+        height: 150
+      });
+      camera.start();
+    })
+    .catch(err => {
+      document.getElementById('gesture-status').textContent = 'cam denied';
+      document.getElementById('cam-init-btn').textContent = 'ENABLE CAMERA';
+      console.warn('Camera error:', err);
+    });
+}
+
+
+gameLoop();
+</script>
+</body>
+</html>
